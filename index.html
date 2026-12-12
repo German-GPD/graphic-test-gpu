@@ -89,14 +89,14 @@
   const descriptions = [
     ['Minimal','Light geometry and a short shader workload.'],
     ['Very low','A small scene with additional per-pixel calculations.'],
-    ['Balanced','Moderate geometry with iterative fragment-shader work.'],
-    ['Medium','More instances and deeper GPU calculations.'],
-    ['Elevated','A sustained mixed geometry and pixel-processing workload.'],
-    ['High','Heavy instancing with 116 shader iterations per fragment.'],
-    ['Very high','Dense geometry and increasingly expensive pixel calculations.'],
-    ['Extreme','A demanding GPU workload. Monitor temperatures and stability.'],
-    ['Ultra','Very high geometry density and deep shader iteration.'],
-    ['Insane','Maximum workload: up to one million instances and 188 shader iterations. Stop if unstable.']
+    ['Balanced','Moderate geometry and shader complexity.'],
+    ['Medium','More instances, resolution and GPU calculations.'],
+    ['Elevated','A sustained geometry and pixel-processing workload.'],
+    ['High','Heavy instancing and up to 640 shader iterations per fragment.'],
+    ['Very high','Millions of triangles and high internal render resolution.'],
+    ['Extreme','Severe GPU load. Monitor temperatures and stability.'],
+    ['Ultra','Very high render resolution and up to 928 shader iterations.'],
+    ['Insane','Up to 4.2 million instances, 50 million triangles and 1,024 shader iterations. May freeze the browser.']
   ];
   let running=false, raf=0, last=0, frames=0, fpsStamp=0, fpsNow=0, frameMs=0, instanceCount=0;
   let ext=null, pendingQueries=[], activeQuery=null, gpuMs=null, gpuLoad=null;
@@ -133,7 +133,7 @@
     p.x*=1.35;
     vec2 z=p;
     float energy=0.0;
-    for(int i=0;i<192;i++){
+    for(int i=0;i<1024;i++){
       if(i>=uIterations) break;
       z=abs(z)/max(dot(z,z),0.035)-vec2(0.72+sin(uTime*0.17)*0.035,0.61);
       z=mat2(0.985,-0.17,0.17,0.985)*z;
@@ -156,7 +156,7 @@
   ]);
   function random(seed){let x=seed|0;return()=>{x=(x+0x6D2B79F5)|0;let t=Math.imul(x^x>>>15,1|x);t^=t+Math.imul(t^t>>>7,61|t);return((t^t>>>14)>>>0)/4294967296;};}
   function buildScene(level){
-    instanceCount=Math.round(1200+level*level*3500);
+    instanceCount=Math.round(5000+level*level*42000);
     const rand=random(9817+level), offsets=new Float32Array(instanceCount*3), scales=new Float32Array(instanceCount), colors=new Float32Array(instanceCount*3);
     for(let i=0;i<instanceCount;i++){
       const a=i*3, ring=3+rand()*19, angle=rand()*Math.PI*2;
@@ -188,7 +188,11 @@
     gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.clearColor(.035,.043,.05,1);
   }
   function resize(){
-    const dpr=Math.min(window.devicePixelRatio||1,2),w=Math.max(1,Math.floor(canvas.clientWidth*dpr)),h=Math.max(1,Math.floor(canvas.clientHeight*dpr));
+    const level=+levelInput.value;
+    const requestedDpr=Math.min((window.devicePixelRatio||1)*(1+level*0.6),8);
+    const maxSize=gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)||4096;
+    const dpr=Math.min(requestedDpr,maxSize/Math.max(canvas.clientWidth,canvas.clientHeight));
+    const w=Math.max(1,Math.floor(canvas.clientWidth*dpr)),h=Math.max(1,Math.floor(canvas.clientHeight*dpr));
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h);}
   }
   function perspective(fov,aspect,near,far){const f=1/Math.tan(fov/2),nf=1/(near-far);return new Float32Array([f/aspect,0,0,0,0,f,0,0,0,0,(far+near)*nf,-1,0,0,2*far*near*nf,0]);}
@@ -211,7 +215,7 @@
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(program);gl.bindVertexArray(vao);
     gl.uniformMatrix4fv(uniforms.projection,false,perspective(Math.PI/3,canvas.width/canvas.height,.1,100));
     gl.uniform1f(uniforms.time,t);
-    gl.uniform1i(fragmentIterations,8+(+levelInput.value)*18);
+    gl.uniform1i(fragmentIterations,64+(+levelInput.value)*96);
     if(ext && pendingQueries.length<4){activeQuery=gl.createQuery();gl.beginQuery(ext.TIME_ELAPSED_EXT,activeQuery);}
     gl.drawArraysInstanced(gl.TRIANGLES,0,36,instanceCount);
     if(activeQuery){gl.endQuery(ext.TIME_ELAPSED_EXT);pendingQueries.push(activeQuery);activeQuery=null;}
@@ -231,7 +235,7 @@
     }
     raf=requestAnimationFrame(draw);
   }
-  function start(){if(running)return;running=true;last=0;frames=0;fpsStamp=performance.now();$('statusText').textContent='Running';$('statusDot').classList.add('live');$('startBtn').disabled=true;$('stopBtn').disabled=false;raf=requestAnimationFrame(draw);}
+  function start(){if(running)return;if(+levelInput.value>=10&&!window.confirm('INSANE mode can make the browser unresponsive, trigger a GPU reset or overheat a poorly cooled system. Save your work and monitor temperatures. Start anyway?'))return;running=true;last=0;frames=0;fpsStamp=performance.now();$('statusText').textContent='Running';$('statusDot').classList.add('live');$('startBtn').disabled=true;$('stopBtn').disabled=false;raf=requestAnimationFrame(draw);}
   function stop(){running=false;cancelAnimationFrame(raf);$('statusText').textContent='Standby';$('statusDot').classList.remove('live');$('startBtn').disabled=false;$('stopBtn').disabled=true;}
   levelInput.addEventListener('input',()=>{const level=+levelInput.value;const d=descriptions[level-1];$('levelNumber').innerHTML=String(level).padStart(2,'0')+'<span style="font-size:14px;color:var(--muted)"> / 10</span>';$('levelName').textContent=d[0];$('levelDescription').textContent=d[1];$('sceneLevel').textContent='LEVEL '+String(level).padStart(2,'0');buildScene(level);});
   $('startBtn').addEventListener('click',start);$('stopBtn').addEventListener('click',stop);
