@@ -87,20 +87,20 @@
   const canvas = $('scene'), gl = canvas.getContext('webgl2', {antialias:false, alpha:false, powerPreference:'high-performance'});
   const levelInput = $('level');
   const descriptions = [
-    ['Minimal','A light 3D scene for a quick graphics check.'],
-    ['Very low','A small group of animated objects.'],
-    ['Balanced','Balanced scene with a moderate number of animated 3D objects.'],
-    ['Medium','More geometry and a denser animated field.'],
-    ['Elevated','A demanding scene with significantly more instances.'],
-    ['High','High object density and continuous vertex processing.'],
-    ['Very high','A heavy scene designed to push frame rendering.'],
-    ['Extreme','A very dense 3D workload. Watch temperatures and stability.'],
-    ['Ultra','A near-maximum workload for powerful graphics hardware.'],
-    ['Insane','Maximum scene density. Stop the test if performance becomes unstable.']
+    ['Minimal','Light geometry and a short shader workload.'],
+    ['Very low','A small scene with additional per-pixel calculations.'],
+    ['Balanced','Moderate geometry with iterative fragment-shader work.'],
+    ['Medium','More instances and deeper GPU calculations.'],
+    ['Elevated','A sustained mixed geometry and pixel-processing workload.'],
+    ['High','Heavy instancing with 116 shader iterations per fragment.'],
+    ['Very high','Dense geometry and increasingly expensive pixel calculations.'],
+    ['Extreme','A demanding GPU workload. Monitor temperatures and stability.'],
+    ['Ultra','Very high geometry density and deep shader iteration.'],
+    ['Insane','Maximum workload: up to one million instances and 188 shader iterations. Stop if unstable.']
   ];
   let running=false, raf=0, last=0, frames=0, fpsStamp=0, fpsNow=0, frameMs=0, instanceCount=0;
   let ext=null, pendingQueries=[], activeQuery=null, gpuMs=null, gpuLoad=null;
-  let program, vao, vertexBuffer, offsetBuffer, scaleBuffer, colorBuffer, uniforms;
+  let program, vao, vertexBuffer, offsetBuffer, scaleBuffer, colorBuffer, uniforms, fragmentIterations;
   const vertexShader = `#version 300 es
   precision highp float;
   layout(location=0) in vec3 aPosition;
@@ -126,7 +126,24 @@
   const fragmentShader = `#version 300 es
   precision highp float;
   in vec3 vColor; in float vShade; out vec4 outColor;
-  void main(){outColor=vec4(vColor*(0.62+vShade*0.55),1.0);}`;
+  uniform int uIterations;
+  uniform float uTime;
+  void main(){
+    vec2 p=(gl_FragCoord.xy-vec2(0.5))*0.0022;
+    p.x*=1.35;
+    vec2 z=p;
+    float energy=0.0;
+    for(int i=0;i<192;i++){
+      if(i>=uIterations) break;
+      z=abs(z)/max(dot(z,z),0.035)-vec2(0.72+sin(uTime*0.17)*0.035,0.61);
+      z=mat2(0.985,-0.17,0.17,0.985)*z;
+      energy+=1.0/(1.0+abs(dot(z,z)-0.42)*7.0);
+    }
+    float detail=clamp(energy/float(uIterations)*1.8,0.0,1.0);
+    vec3 base=vColor*(0.34+vShade*0.42);
+    vec3 glow=vec3(0.52,0.72,0.24)*detail;
+    outColor=vec4(base+glow,1.0);
+  }`;
   function shader(type,source){const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s;}
   function makeProgram(){const p=gl.createProgram();gl.attachShader(p,shader(gl.VERTEX_SHADER,vertexShader));gl.attachShader(p,shader(gl.FRAGMENT_SHADER,fragmentShader));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));return p;}
   const cube = new Float32Array([
@@ -139,12 +156,12 @@
   ]);
   function random(seed){let x=seed|0;return()=>{x=(x+0x6D2B79F5)|0;let t=Math.imul(x^x>>>15,1|x);t^=t+Math.imul(t^t>>>7,61|t);return((t^t>>>14)>>>0)/4294967296;};}
   function buildScene(level){
-    instanceCount=Math.round(250+level*level*430);
+    instanceCount=Math.round(1200+level*level*3500);
     const rand=random(9817+level), offsets=new Float32Array(instanceCount*3), scales=new Float32Array(instanceCount), colors=new Float32Array(instanceCount*3);
     for(let i=0;i<instanceCount;i++){
       const a=i*3, ring=3+rand()*19, angle=rand()*Math.PI*2;
       offsets[a]=Math.cos(angle)*ring; offsets[a+1]=(rand()-.5)*17; offsets[a+2]=Math.sin(angle)*ring-17;
-      scales[i]=.08+rand()*.22;
+      scales[i]=.035+rand()*.105;
       const hue=rand(); colors[a]=.55+hue*.3; colors[a+1]=.66+rand()*.25; colors[a+2]=.34+rand()*.25;
     }
     gl.bindVertexArray(vao);
@@ -165,6 +182,7 @@
     colorBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,colorBuffer);gl.enableVertexAttribArray(3);gl.vertexAttribPointer(3,3,gl.FLOAT,false,0,0);gl.vertexAttribDivisor(3,1);
     gl.bindVertexArray(null);
     uniforms={projection:gl.getUniformLocation(program,'uProjection'),time:gl.getUniformLocation(program,'uTime')};
+    fragmentIterations=gl.getUniformLocation(program,'uIterations');
     ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');
     buildScene(+levelInput.value);resize();
     gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.clearColor(.035,.043,.05,1);
@@ -193,9 +211,10 @@
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(program);gl.bindVertexArray(vao);
     gl.uniformMatrix4fv(uniforms.projection,false,perspective(Math.PI/3,canvas.width/canvas.height,.1,100));
     gl.uniform1f(uniforms.time,t);
-    if(ext){activeQuery=gl.createQuery();gl.beginQuery(ext.TIME_ELAPSED_EXT,activeQuery);}
+    gl.uniform1i(fragmentIterations,8+(+levelInput.value)*18);
+    if(ext && pendingQueries.length<4){activeQuery=gl.createQuery();gl.beginQuery(ext.TIME_ELAPSED_EXT,activeQuery);}
     gl.drawArraysInstanced(gl.TRIANGLES,0,36,instanceCount);
-    if(ext){gl.endQuery(ext.TIME_ELAPSED_EXT);pendingQueries.push(activeQuery);activeQuery=null;}
+    if(activeQuery){gl.endQuery(ext.TIME_ELAPSED_EXT);pendingQueries.push(activeQuery);activeQuery=null;}
     gl.bindVertexArray(null);pollQueries();
     if(last){frameMs=now-last;frames++;}
     last=now;
