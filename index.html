@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101214">
+  <title>GPD GPU Benchmark</title>
+  <style>
+    :root{color-scheme:dark;--bg:#101214;--panel:#171a1d;--panel2:#1d2125;--line:#30363b;--muted:#929ba3;--text:#edf0f2;--accent:#d7f36a;--red:#ff6b6b}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
+    button,input{font:inherit}
+    .shell{width:min(1440px,100%);margin:auto;padding:28px clamp(16px,3vw,42px) 34px}
+    header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:18px;gap:16px}
+    .brand{display:flex;align-items:center;gap:12px}.mark{width:34px;height:34px;border:1px solid var(--accent);display:grid;place-items:center;color:var(--accent);font-weight:800;letter-spacing:-2px;font-size:15px}
+    .brand-name{font-weight:750;letter-spacing:.11em;font-size:13px}.brand-sub{font-size:11px;color:var(--muted);letter-spacing:.08em}
+    .status{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:11px;letter-spacing:.1em;text-transform:uppercase}.dot{width:7px;height:7px;border-radius:50%;background:#69737a}.dot.live{background:var(--accent);box-shadow:0 0 10px #d7f36a66}
+    main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px;padding-top:22px}
+    .stage{min-width:0;background:#0b0d0f;border:1px solid var(--line);position:relative;min-height:520px;overflow:hidden}
+    canvas{display:block;width:100%;height:100%;min-height:520px;outline:none}
+    .stage-top{position:absolute;top:18px;left:20px;right:20px;display:flex;justify-content:space-between;pointer-events:none;color:#aab2b8;font-size:10px;letter-spacing:.14em;text-transform:uppercase}
+    .stage-bottom{position:absolute;left:20px;right:20px;bottom:17px;display:flex;justify-content:space-between;gap:12px;color:#778189;font-size:10px;letter-spacing:.08em;pointer-events:none}
+    .side{display:flex;flex-direction:column;gap:14px}
+    .panel{border:1px solid var(--line);background:var(--panel);padding:18px}
+    .eyebrow{font-size:10px;color:var(--muted);letter-spacing:.15em;text-transform:uppercase}
+    h1{font-size:clamp(23px,3vw,34px);line-height:1.1;letter-spacing:-.045em;margin:8px 0 5px}
+    .intro{color:var(--muted);font-size:12px;margin:0 0 20px}
+    .level-line{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:12px}.level-number{font-size:30px;font-weight:750;letter-spacing:-.05em}.level-name{color:var(--accent);font-size:11px;letter-spacing:.1em;text-transform:uppercase}
+    input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer;margin:5px 0 2px}
+    .range-labels{display:flex;justify-content:space-between;color:var(--muted);font-size:10px;margin-top:3px}
+    .load-desc{color:var(--muted);font-size:11px;margin:13px 0 0;min-height:34px}
+    .actions{display:flex;gap:8px;margin-top:18px}
+    button{border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:11px 14px;cursor:pointer;font-weight:650;font-size:11px;letter-spacing:.08em;text-transform:uppercase;transition:background .15s,border-color .15s}
+    button.primary{background:var(--accent);color:#14170d;border-color:var(--accent);flex:1}
+    button:hover{border-color:var(--accent)}button:disabled{opacity:.45;cursor:not-allowed}
+    .metrics{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line)}
+    .metric{background:var(--panel);padding:14px 15px;min-height:86px}.metric-label{color:var(--muted);font-size:9px;letter-spacing:.13em;text-transform:uppercase}.metric-value{font-size:25px;font-weight:720;letter-spacing:-.04em;margin-top:5px;font-variant-numeric:tabular-nums}.metric-unit{font-size:10px;color:var(--muted);font-weight:500;letter-spacing:0}
+    .metric.wide{grid-column:1/-1;min-height:70px}.metric.wide .metric-value{font-size:20px}
+    .note{font-size:10px;color:var(--muted);line-height:1.55;margin:10px 0 0}
+    .meter{height:3px;background:#30363b;margin-top:10px;overflow:hidden}.meter span{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+    footer{border-top:1px solid var(--line);margin-top:22px;padding-top:14px;display:flex;justify-content:space-between;gap:15px;color:#737d85;font-size:10px}
+    @media(max-width:900px){main{grid-template-columns:1fr}.stage,canvas{min-height:420px}.side{display:grid;grid-template-columns:1fr 1fr}.side .intro-panel{grid-column:1/-1}}
+    @media(max-width:560px){.shell{padding-top:16px}.side{display:flex}.stage,canvas{min-height:340px}.stage-top{left:12px;right:12px;top:12px}.stage-bottom{left:12px;right:12px;bottom:12px}footer{flex-direction:column}}
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <div class="brand"><div class="mark">G/</div><div><div class="brand-name">GERMAN-GPD</div><div class="brand-sub">GRAPHICS LAB / 001</div></div></div>
+      <div class="status"><span class="dot" id="statusDot"></span><span id="statusText">Standby</span></div>
+    </header>
+    <main>
+      <section class="stage" aria-label="3D GPU stress test scene">
+        <canvas id="scene"></canvas>
+        <div class="stage-top"><span>Realtime render / WebGL 2.0</span><span id="sceneLevel">LEVEL 03</span></div>
+        <div class="stage-bottom"><span id="sceneObjects">SCENE INITIALIZING</span><span>INTERACTIVE GPU WORKLOAD</span></div>
+      </section>
+      <aside class="side">
+        <section class="panel intro-panel">
+          <div class="eyebrow">Graphics performance test</div>
+          <h1>GPU Benchmark</h1>
+          <p class="intro">A real-time 3D workload running directly on your graphics processor.</p>
+          <div class="level-line"><span class="level-number" id="levelNumber">03<span style="font-size:14px;color:var(--muted)"> / 10</span></span><span class="level-name" id="levelName">Balanced</span></div>
+          <input id="level" type="range" min="1" max="10" step="1" value="3" aria-label="GPU workload level">
+          <div class="range-labels"><span>LOW</span><span>HIGH</span></div>
+          <p class="load-desc" id="levelDescription">Balanced scene with a moderate number of animated 3D objects.</p>
+          <div class="actions"><button class="primary" id="startBtn">Start test</button><button id="stopBtn" disabled>Stop</button></div>
+        </section>
+        <section>
+          <div class="eyebrow" style="margin:0 0 9px 2px">Live telemetry</div>
+          <div class="metrics">
+            <div class="metric"><div class="metric-label">Frame rate</div><div class="metric-value" id="fps">— <span class="metric-unit">FPS</span></div><div class="meter"><span id="fpsMeter"></span></div></div>
+            <div class="metric"><div class="metric-label">Frame time</div><div class="metric-value" id="frameTime">— <span class="metric-unit">MS</span></div><div class="meter"><span id="frameMeter"></span></div></div>
+            <div class="metric"><div class="metric-label">GPU time</div><div class="metric-value" id="gpuTime">— <span class="metric-unit">MS</span></div><div class="meter"><span id="gpuMeter"></span></div></div>
+            <div class="metric"><div class="metric-label">GPU load*</div><div class="metric-value" id="gpuLoad">— <span class="metric-unit">%</span></div><div class="meter"><span id="loadMeter"></span></div></div>
+            <div class="metric wide"><div class="metric-label">Rendered workload</div><div class="metric-value" id="objects">— <span class="metric-unit">INSTANCES</span></div></div>
+          </div>
+          <p class="note">* GPU load is an estimate based on GPU execution time, when the browser exposes timer queries. It is not the hardware utilization sensor reading.</p>
+        </section>
+      </aside>
+    </main>
+    <footer><span>GPD GPU BENCHMARK · BROWSER-BASED TEST</span><span>WebGL2 · No installation required</span></footer>
+  </div>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const canvas = $('scene'), gl = canvas.getContext('webgl2', {antialias:false, alpha:false, powerPreference:'high-performance'});
+  const levelInput = $('level');
+  const descriptions = [
+    ['Minimal','A light 3D scene for a quick graphics check.'],
+    ['Very low','A small group of animated objects.'],
+    ['Balanced','Balanced scene with a moderate number of animated 3D objects.'],
+    ['Medium','More geometry and a denser animated field.'],
+    ['Elevated','A demanding scene with significantly more instances.'],
+    ['High','High object density and continuous vertex processing.'],
+    ['Very high','A heavy scene designed to push frame rendering.'],
+    ['Extreme','A very dense 3D workload. Watch temperatures and stability.'],
+    ['Ultra','A near-maximum workload for powerful graphics hardware.'],
+    ['Insane','Maximum scene density. Stop the test if performance becomes unstable.']
+  ];
+  let running=false, raf=0, last=0, frames=0, fpsStamp=0, fpsNow=0, frameMs=0, instanceCount=0;
+  let ext=null, pendingQueries=[], activeQuery=null, gpuMs=null, gpuLoad=null;
+  let program, vao, vertexBuffer, offsetBuffer, scaleBuffer, colorBuffer, uniforms;
+  const vertexShader = `#version 300 es
+  precision highp float;
+  layout(location=0) in vec3 aPosition;
+  layout(location=1) in vec3 aOffset;
+  layout(location=2) in float aScale;
+  layout(location=3) in vec3 aColor;
+  uniform mat4 uProjection;
+  uniform float uTime;
+  out vec3 vColor;
+  out float vShade;
+  void main(){
+    float t=uTime*0.22;
+    vec3 p=aPosition*aScale;
+    float c=cos(t+aOffset.x*0.025), s=sin(t+aOffset.x*0.025);
+    p.xz=mat2(c,-s,s,c)*p.xz;
+    float cy=cos(t*0.73+aOffset.y*0.03), sy=sin(t*0.73+aOffset.y*0.03);
+    p.xy=mat2(cy,-sy,sy,cy)*p.xy;
+    vec3 world=aOffset+p;
+    gl_Position=uProjection*vec4(world,1.0);
+    vColor=aColor;
+    vShade=0.55+0.45*abs(normalize(aPosition).y);
+  }`;
+  const fragmentShader = `#version 300 es
+  precision highp float;
+  in vec3 vColor; in float vShade; out vec4 outColor;
+  void main(){outColor=vec4(vColor*(0.62+vShade*0.55),1.0);}`;
+  function shader(type,source){const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s;}
+  function makeProgram(){const p=gl.createProgram();gl.attachShader(p,shader(gl.VERTEX_SHADER,vertexShader));gl.attachShader(p,shader(gl.FRAGMENT_SHADER,fragmentShader));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));return p;}
+  const cube = new Float32Array([
+    -1,-1,1,1,-1,1,1,1,1,-1,-1,1,1,1,1,-1,1,1,
+    1,-1,-1,-1,-1,-1,-1,1,-1,1,-1,-1,-1,1,-1,1,1,-1,
+    -1,-1,-1,-1,-1,1,-1,1,1,-1,-1,-1,-1,1,1,-1,1,-1,
+    1,-1,1,1,-1,-1,1,1,-1,1,-1,1,1,1,-1,1,1,1,
+    -1,1,1,1,1,1,1,1,-1,-1,1,1,1,1,-1,-1,1,-1,
+    -1,-1,-1,1,-1,-1,1,-1,1,-1,-1,-1,1,-1,1,-1,-1,1
+  ]);
+  function random(seed){let x=seed|0;return()=>{x=(x+0x6D2B79F5)|0;let t=Math.imul(x^x>>>15,1|x);t^=t+Math.imul(t^t>>>7,61|t);return((t^t>>>14)>>>0)/4294967296;};}
+  function buildScene(level){
+    instanceCount=Math.round(250+level*level*430);
+    const rand=random(9817+level), offsets=new Float32Array(instanceCount*3), scales=new Float32Array(instanceCount), colors=new Float32Array(instanceCount*3);
+    for(let i=0;i<instanceCount;i++){
+      const a=i*3, ring=3+rand()*19, angle=rand()*Math.PI*2;
+      offsets[a]=Math.cos(angle)*ring; offsets[a+1]=(rand()-.5)*17; offsets[a+2]=Math.sin(angle)*ring-17;
+      scales[i]=.08+rand()*.22;
+      const hue=rand(); colors[a]=.55+hue*.3; colors[a+1]=.66+rand()*.25; colors[a+2]=.34+rand()*.25;
+    }
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER,offsetBuffer);gl.bufferData(gl.ARRAY_BUFFER,offsets,gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER,scaleBuffer);gl.bufferData(gl.ARRAY_BUFFER,scales,gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER,colorBuffer);gl.bufferData(gl.ARRAY_BUFFER,colors,gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+    $('objects').innerHTML=instanceCount.toLocaleString()+' <span class="metric-unit">INSTANCES</span>';
+    $('sceneObjects').textContent=instanceCount.toLocaleString()+' INSTANCES / '+(instanceCount*12).toLocaleString()+' TRIANGLES';
+  }
+  function setup(){
+    if(!gl){$('statusText').textContent='WebGL2 unavailable';$('startBtn').disabled=true;throw new Error('This browser or graphics driver does not support WebGL 2.');}
+    program=makeProgram();gl.useProgram(program);
+    vao=gl.createVertexArray();gl.bindVertexArray(vao);
+    vertexBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vertexBuffer);gl.bufferData(gl.ARRAY_BUFFER,cube,gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
+    offsetBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,offsetBuffer);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,3,gl.FLOAT,false,0,0);gl.vertexAttribDivisor(1,1);
+    scaleBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,scaleBuffer);gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,1,gl.FLOAT,false,0,0);gl.vertexAttribDivisor(2,1);
+    colorBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,colorBuffer);gl.enableVertexAttribArray(3);gl.vertexAttribPointer(3,3,gl.FLOAT,false,0,0);gl.vertexAttribDivisor(3,1);
+    gl.bindVertexArray(null);
+    uniforms={projection:gl.getUniformLocation(program,'uProjection'),time:gl.getUniformLocation(program,'uTime')};
+    ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');
+    buildScene(+levelInput.value);resize();
+    gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.clearColor(.035,.043,.05,1);
+  }
+  function resize(){
+    const dpr=Math.min(window.devicePixelRatio||1,2),w=Math.max(1,Math.floor(canvas.clientWidth*dpr)),h=Math.max(1,Math.floor(canvas.clientHeight*dpr));
+    if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h);}
+  }
+  function perspective(fov,aspect,near,far){const f=1/Math.tan(fov/2),nf=1/(near-far);return new Float32Array([f/aspect,0,0,0,0,f,0,0,0,0,(far+near)*nf,-1,0,0,2*far*near*nf,0]);}
+  function pollQueries(){
+    if(!ext)return;
+    const disjoint=gl.getParameter(ext.GPU_DISJOINT_EXT);
+    while(pendingQueries.length){
+      const q=pendingQueries[0];
+      if(!gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE))break;
+      pendingQueries.shift();
+      if(!disjoint){gpuMs=gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6;gpuLoad=Math.min(100,Math.round(gpuMs/Math.max(frameMs,1)*100));}
+      gl.deleteQuery(q);
+    }
+    if(disjoint){pendingQueries.forEach(q=>gl.deleteQuery(q));pendingQueries=[];gpuMs=null;gpuLoad=null;}
+  }
+  function draw(now){
+    if(!running)return;
+    resize();
+    const t=now*.001;
+    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(program);gl.bindVertexArray(vao);
+    gl.uniformMatrix4fv(uniforms.projection,false,perspective(Math.PI/3,canvas.width/canvas.height,.1,100));
+    gl.uniform1f(uniforms.time,t);
+    if(ext){activeQuery=gl.createQuery();gl.beginQuery(ext.TIME_ELAPSED_EXT,activeQuery);}
+    gl.drawArraysInstanced(gl.TRIANGLES,0,36,instanceCount);
+    if(ext){gl.endQuery(ext.TIME_ELAPSED_EXT);pendingQueries.push(activeQuery);activeQuery=null;}
+    gl.bindVertexArray(null);pollQueries();
+    if(last){frameMs=now-last;frames++;}
+    last=now;
+    if(now-fpsStamp>=500){
+      fpsNow=Math.round(frames*1000/(now-fpsStamp));frames=0;fpsStamp=now;
+      $('fps').innerHTML=fpsNow+' <span class="metric-unit">FPS</span>';
+      $('frameTime').innerHTML=frameMs.toFixed(1)+' <span class="metric-unit">MS</span>';
+      $('fpsMeter').style.width=Math.min(100,fpsNow/240*100)+'%';
+      $('frameMeter').style.width=Math.min(100,frameMs/33.3*100)+'%';
+      $('gpuTime').innerHTML=gpuMs===null?'N/A':gpuMs.toFixed(2)+' <span class="metric-unit">MS</span>';
+      $('gpuLoad').innerHTML=gpuLoad===null?'N/A':gpuLoad+' <span class="metric-unit">%</span>';
+      $('gpuMeter').style.width=(gpuMs===null?0:Math.min(100,gpuMs/33.3*100))+'%';
+      $('loadMeter').style.width=(gpuLoad||0)+'%';
+    }
+    raf=requestAnimationFrame(draw);
+  }
+  function start(){if(running)return;running=true;last=0;frames=0;fpsStamp=performance.now();$('statusText').textContent='Running';$('statusDot').classList.add('live');$('startBtn').disabled=true;$('stopBtn').disabled=false;raf=requestAnimationFrame(draw);}
+  function stop(){running=false;cancelAnimationFrame(raf);$('statusText').textContent='Standby';$('statusDot').classList.remove('live');$('startBtn').disabled=false;$('stopBtn').disabled=true;}
+  levelInput.addEventListener('input',()=>{const level=+levelInput.value;const d=descriptions[level-1];$('levelNumber').innerHTML=String(level).padStart(2,'0')+'<span style="font-size:14px;color:var(--muted)"> / 10</span>';$('levelName').textContent=d[0];$('levelDescription').textContent=d[1];$('sceneLevel').textContent='LEVEL '+String(level).padStart(2,'0');buildScene(level);});
+  $('startBtn').addEventListener('click',start);$('stopBtn').addEventListener('click',stop);
+  window.addEventListener('resize',resize);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&running)stop();});
+  try{setup();}catch(e){$('statusText').textContent='Initialization error';$('sceneObjects').textContent=e.message;$('startBtn').disabled=true;console.error(e);}
+})();
+</script>
+</body>
+</html>
